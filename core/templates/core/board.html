@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ board.name }} - Collaborative Task Board</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --accent-glow: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
+            --text-main: #f8fafc;
+            --text-muted: #64748b;
+            --column-bg: rgba(17, 24, 39, 0.6);
+            --card-bg: #1e293b;
+            --card-border: rgba(255, 255, 255, 0.08);
+            --todo-border: #f59e0b;
+            --progress-border: #3b82f6;
+            --done-border: #10b981;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Outfit', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            min-height: 100vh;
+            padding: 30px 20px;
+            overflow-x: hidden;
+        }
+
+        .blur-circle {
+            position: absolute;
+            border-radius: 50%;
+            background: var(--accent-glow);
+            filter: blur(140px);
+            opacity: 0.1;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .circle-1 {
+            width: 450px;
+            height: 450px;
+            top: 20px;
+            left: -100px;
+        }
+
+        .circle-2 {
+            width: 500px;
+            height: 500px;
+            bottom: 0px;
+            right: -100px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            position: relative;
+            z-index: 10;
+        }
+
+        /* Header / Navbar */
+        .board-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 20px;
+            background: rgba(30, 41, 59, 0.35);
+            border: 1px solid var(--card-border);
+            padding: 20px 30px;
+            border-radius: 20px;
+            backdrop-filter: blur(15px);
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .back-link {
+            text-decoration: none;
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            transition: color 0.3s;
+        }
+
+        .back-link:hover {
+            color: #6366f1;
+        }
+
+        .board-title-section h1 {
+            font-size: 1.8rem;
+            font-weight: 800;
+            background: var(--accent-glow);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        /* Glowing status badge */
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid var(--card-border);
+            padding: 6px 14px;
+            border-radius: 50px;
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+
+        .pulse-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #ef4444;
+            /* Default offline */
+            box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+        }
+
+        .pulse-dot.connected {
+            background-color: #10b981;
+            box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+            animation: pulse-green 1.5s infinite;
+        }
+
+        @keyframes pulse-green {
+            0% {
+                transform: scale(0.95);
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+            }
+
+            70% {
+                transform: scale(1);
+                box-shadow: 0 0 0 8px rgba(16, 185, 129, 0);
+            }
+
+            100% {
+                transform: scale(0.95);
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+            }
+        }
+
+        /* Board details grid */
+        .workspace-grid {
+            display: grid;
+            grid-template-columns: 3fr 1fr;
+            gap: 30px;
+        }
+
+        @media (max-width: 992px) {
+            .workspace-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Task columns */
+        .board-canvas {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            align-items: start;
+        }
+
+        @media (max-width: 768px) {
+            .board-canvas {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .board-column {
+            background: var(--column-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 20px;
+            min-height: 500px;
+            backdrop-filter: blur(8px);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            transition: border-color 0.3s;
+        }
+
+        .board-column.drag-over {
+            border-color: rgba(99, 102, 241, 0.6);
+            background: rgba(99, 102, 241, 0.05);
+        }
+
+        .column-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.04);
+            padding-bottom: 10px;
+            margin-bottom: 5px;
+        }
+
+        .column-header h3 {
+            font-size: 1.1rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .column-header h3::before {
+            content: '';
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+
+        .col-todo h3::before {
+            background-color: var(--todo-border);
+        }
+
+        .col-progress h3::before {
+            background-color: var(--progress-border);
+        }
+
+        .col-done h3::before {
+            background-color: var(--done-border);
+        }
+
+        .task-count {
+            background: rgba(255, 255, 255, 0.06);
+            font-size: 0.8rem;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-weight: 600;
+        }
+
+        /* Task Cards */
+        .task-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: 16px;
+            cursor: grab;
+            transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+            position: relative;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .task-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.3);
+            border-color: rgba(99, 102, 241, 0.3);
+        }
+
+        .task-card:active {
+            cursor: grabbing;
+        }
+
+        .task-card.dragging {
+            opacity: 0.4;
+            border: 1px dashed #6366f1;
+        }
+
+        .card-title {
+            font-size: 1rem;
+            font-weight: 600;
+            line-height: 1.4;
+            margin-bottom: 12px;
+            color: #e2e8f0;
+        }
+
+        .card-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .card-assignee {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            max-width: 120px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        /* Side Panel */
+        .side-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+        }
+
+        .panel-card {
+            background: rgba(30, 41, 59, 0.4);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 20px;
+            backdrop-filter: blur(10px);
+        }
+
+        .panel-card h4 {
+            font-size: 1rem;
+            font-weight: 600;
+            margin-bottom: 15px;
+            border-bottom: 1px solid var(--card-border);
+            padding-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #e2e8f0;
+        }
+
+        /* Presence list */
+        .user-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .user-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.9rem;
+            color: #cbd5e1;
+        }
+
+        .status-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background-color: #10b981;
+            box-shadow: 0 0 6px #10b981;
+        }
+
+        /* Live Activity log */
+        .activity-log {
+            max-height: 180px;
+            overflow-y: auto;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding-right: 5px;
+        }
+
+        .activity-log::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        .activity-log::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 2px;
+        }
+
+        .activity-item {
+            padding: 6px;
+            background: rgba(15, 23, 42, 0.2);
+            border-radius: 6px;
+            border-left: 2px solid #a855f7;
+            word-break: break-all;
+        }
+
+        /* Task Creation Form */
+        .task-form input,
+        .task-form select {
+            width: 100%;
+            padding: 10px;
+            background-color: rgba(15, 23, 42, 0.5);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            color: var(--text-main);
+            margin-bottom: 10px;
+            outline: none;
+            font-size: 0.9rem;
+        }
+
+        .task-form button {
+            width: 100%;
+            padding: 10px;
+            border: none;
+            border-radius: 8px;
+            background: var(--accent-glow);
+            color: var(--text-main);
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .task-form button:hover {
+            opacity: 0.9;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="blur-circle circle-1"></div>
+    <div class="blur-circle circle-2"></div>
+
+    <!-- Pass board details to JS -->
+    {{ board_id|json_script:"board-id" }}
+
+    <div class="container">
+        <!-- Header -->
+        <header class="board-header">
+            <div class="header-left">
+                <div>
+                    <a href="{% url 'index' %}" class="back-link">← Back to Dashboard</a>
+                    <h1 style="margin-top: 5px;">{{ board.name }}</h1>
+                </div>
+            </div>
+
+            <div class="status-badge">
+                <div id="conn-dot" class="pulse-dot"></div>
+                <span id="conn-text">Connecting...</span>
+            </div>
+        </header>
+
+        <!-- Main Workspace -->
+        <div class="workspace-grid">
+            <!-- Columns Canvas -->
+            <main class="board-canvas">
+
+                <!-- To Do Column -->
+                <div class="board-column col-todo" id="column-todo" data-status="todo">
+                    <div class="column-header">
+                        <h3>To Do</h3>
+                        <span class="task-count" id="count-todo">0</span>
+                    </div>
+                    <!-- Task cards container -->
+                    <div class="cards-container" id="container-todo"
+                        style="display:-webkit-box; display:flex; flex-direction:column; gap:12px; min-height: 400px; height:100%;">
+                        {% for task in tasks %}
+                        {% if task.status == 'todo' %}
+                        <div class="task-card" id="task-{{ task.id }}" draggable="true" data-id="{{ task.id }}">
+                            <div class="card-title">{{ task.title }}</div>
+                            <div class="card-footer">
+                                <span class="task-id">#{{ task.id }}</span>
+                                {% if task.assigned_to %}
+                                <span class="card-assignee" title="{{ task.assigned_to.email }}">{{
+                                    task.assigned_to.username }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <!-- In Progress Column -->
+                <div class="board-column col-progress" id="column-in_progress" data-status="in_progress">
+                    <div class="column-header">
+                        <h3>In Progress</h3>
+                        <span class="task-count" id="count-in_progress">0</span>
+                    </div>
+                    <!-- Task cards container -->
+                    <div class="cards-container" id="container-in_progress"
+                        style="display:-webkit-box; display:flex; flex-direction:column; gap:12px; min-height: 400px; height:100%;">
+                        {% for task in tasks %}
+                        {% if task.status == 'in_progress' %}
+                        <div class="task-card" id="task-{{ task.id }}" draggable="true" data-id="{{ task.id }}">
+                            <div class="card-title">{{ task.title }}</div>
+                            <div class="card-footer">
+                                <span class="task-id">#{{ task.id }}</span>
+                                {% if task.assigned_to %}
+                                <span class="card-assignee" title="{{ task.assigned_to.email }}">{{
+                                    task.assigned_to.username }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <!-- Done Column -->
+                <div class="board-column col-done" id="column-done" data-status="done">
+                    <div class="column-header">
+                        <h3>Done</h3>
+                        <span class="task-count" id="count-done">0</span>
+                    </div>
+                    <!-- Task cards container -->
+                    <div class="cards-container" id="container-done"
+                        style="display:-webkit-box; display:flex; flex-direction:column; gap:12px; min-height: 400px; height:100%;">
+                        {% for task in tasks %}
+                        {% if task.status == 'done' %}
+                        <div class="task-card" id="task-{{ task.id }}" draggable="true" data-id="{{ task.id }}">
+                            <div class="card-title">{{ task.title }}</div>
+                            <div class="card-footer">
+                                <span class="task-id">#{{ task.id }}</span>
+                                {% if task.assigned_to %}
+                                <span class="card-assignee" title="{{ task.assigned_to.email }}">{{
+                                    task.assigned_to.username }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+
+            </main>
+
+            <!-- Side Panel (Presence & Form) -->
+            <aside class="side-panel">
+
+                <!-- Online Users -->
+                <div class="panel-card">
+                    <h4>Connected Users</h4>
+                    <ul class="user-list" id="users-container">
+                        <!-- Filled in real-time -->
+                        <li class="user-item">
+                            <span class="status-dot"></span>
+                            <span>Loading users...</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Add Task Form -->
+                <div class="panel-card">
+                    <h4>Add Task</h4>
+                    <form class="task-form" id="create-task-form">
+                        <input type="text" id="task-title" placeholder="Task Title" required>
+                        <select id="task-assignee">
+                            <option value="">Unassigned</option>
+                            {% for u in users %}
+                            <option value="{{ u.id }}">{{ u.email }}</option>
+                            {% endfor %}
+                        </select>
+                        <select id="task-status">
+                            <option value="todo">To Do</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="done">Done</option>
+                        </select>
+                        <button type="submit">Create Task</button>
+                    </form>
+                </div>
+
+                <!-- Live Log -->
+                <div class="panel-card">
+                    <h4>Live Updates</h4>
+                    <div class="activity-log" id="log-container">
+                        <div class="activity-item" style="border-left-color: #cbd5e1;">Log initialized.</div>
+                    </div>
+                </div>
+
+            </aside>
+        </div>
+    </div>
+
+    <!-- Connect WebSocket and Setup Drag & Drop -->
+    <script>
+        const boardId = JSON.parse(document.getElementById('board-id').textContent);
+        const wsProtocol = window.location.protocol === 'https' ? 'wss' : 'ws';
+        const ws = new WebSocket(
+            `${wsProtocol}://${window.location.host}/ws/board/${boardId}/`
+        );
+
+        const connDot = document.getElementById('conn-dot');
+        const connText = document.getElementById('conn-text');
+        const logContainer = document.getElementById('log-container');
+
+        function appendLog(message) {
+            const time = new Date().toLocaleTimeString();
+            const item = document.createElement('div');
+            item.className = 'activity-item';
+            item.innerHTML = `<strong>[${time}]</strong> ${message}`;
+            logContainer.prepend(item);
+        }
+
+        // WebSocket Connection handling
+        ws.onopen = function (e) {
+            connDot.classList.add('connected');
+            connText.innerText = 'Connected';
+            appendLog('Connection to board established.');
+            updateCounts();
+        };
+
+        ws.onmessage = function (e) {
+            const data = JSON.parse(e.data);
+            console.log("WebSocket event received:", data);
+
+            if (data.type === 'task.moved') {
+                const taskElement = document.getElementById(`task-${data.task_id}`);
+                const targetContainer = document.getElementById(`container-${data.new_status}`);
+
+                if (taskElement && targetContainer) {
+                    // Update DOM position dynamically
+                    targetContainer.appendChild(taskElement);
+                    appendLog(`Task #${data.task_id} moved to "${data.new_status}" by ${data.moved_by}`);
+                    updateCounts();
+                } else {
+                    // Task did not exist in DOM yet, let's fetch it via API or reload
+                    // To keep UX clean, let's trigger a refresh or simply fetch task details
+                    fetch(`/api/boards/${boardId}/tasks/`)
+                        .then(r => r.json())
+                        .then(tasks => {
+                            window.location.reload();
+                        });
+                }
+            } else if (data.type === 'presence') {
+                const payload = data.payload;
+                const activeUsers = payload.online_users;
+
+                const usersContainer = document.getElementById('users-container');
+                usersContainer.innerHTML = '';
+
+                activeUsers.forEach(email => {
+                    const li = document.createElement('li');
+                    li.className = 'user-item';
+                    li.innerHTML = `<span class="status-dot"></span><span>${email}</span>`;
+                    usersContainer.appendChild(li);
+                });
+
+                appendLog(`User ${payload.user} has ${payload.action}ed the board`);
+            }
+        };
+
+        ws.onclose = function (e) {
+            connDot.classList.remove('connected');
+            if (e.code === 4001) {
+                connText.innerText = 'Auth Failed (4001)';
+                appendLog('Authentication failed. Connection closed by server.');
+            } else {
+                connText.innerText = 'Disconnected';
+                appendLog('Websocket connection closed.');
+            }
+        };
+
+        ws.onerror = function (err) {
+            console.error('WebSocket Error:', err);
+            appendLog('An error occurred on the WebSocket connection.');
+        };
+
+        // DOM Column Task Counts
+        function updateCounts() {
+            ['todo', 'in_progress', 'done'].forEach(status => {
+                const container = document.getElementById(`container-${status}`);
+                const countBadge = document.getElementById(`count-${status}`);
+                if (container && countBadge) {
+                    countBadge.innerText = container.children.length;
+                }
+            });
+        }
+
+        // HTML5 Drag and Drop Handlers
+        let draggedCard = null;
+
+        // Initialize drag listeners on current document cards
+        function makeCardDraggable(card) {
+            card.addEventListener('dragstart', function (e) {
+                draggedCard = card;
+                card.classList.add('dragging');
+                e.dataTransfer.setData('text/plain', card.id);
+            });
+
+            card.addEventListener('dragend', function () {
+                card.classList.remove('dragging');
+                draggedCard = null;
+            });
+        }
+
+        document.querySelectorAll('.task-card').forEach(makeCardDraggable);
+
+        const columns = document.querySelectorAll('.board-column');
+
+        columns.forEach(col => {
+            col.addEventListener('dragover', function (e) {
+                e.preventDefault();
+                col.classList.add('drag-over');
+            });
+
+            col.addEventListener('dragleave', function () {
+                col.classList.remove('drag-over');
+            });
+
+            col.addEventListener('drop', function (e) {
+                e.preventDefault();
+                col.classList.remove('drag-over');
+
+                const taskIdStr = e.dataTransfer.getData('text/plain');
+                const card = document.getElementById(taskIdStr);
+
+                if (card) {
+                    const newStatus = col.dataset.status;
+                    const taskId = parseInt(card.dataset.id);
+
+                    // Optimistic UI update locally
+                    const targetContainer = col.querySelector('.cards-container');
+                    targetContainer.appendChild(card);
+                    updateCounts();
+
+                    // Send update down the socket
+                    ws.send(JSON.stringify({
+                        'action': 'move_task',
+                        'task_id': taskId,
+                        'new_status': newStatus
+                    }));
+                }
+            });
+        });
+
+        // Form Submission to API for Task Creation
+        document.getElementById('create-task-form').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const titleInput = document.getElementById('task-title');
+            const assigneeSelect = document.getElementById('task-assignee');
+            const statusSelect = document.getElementById('task-status');
+
+            const payload = {
+                title: titleInput.value,
+                status: statusSelect.value,
+                assigned_to: assigneeSelect.value ? parseInt(assigneeSelect.value) : null
+            };
+
+            try {
+                const response = await fetch(`/api/boards/${boardId}/tasks/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': '{{ csrf_token }}'
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.ok) {
+                    const newTask = await response.json();
+
+                    // Create element and append to correct column
+                    const card = document.createElement('div');
+                    card.className = 'task-card';
+                    card.id = `task-${newTask.id}`;
+                    card.setAttribute('draggable', 'true');
+                    card.setAttribute('data-id', newTask.id);
+
+                    let assigneeSpan = '';
+                    if (newTask.assigned_to) {
+                        const optText = assigneeSelect.options[assigneeSelect.selectedIndex].text;
+                        assigneeSpan = `<span class="card-assignee" title="${optText}">${optText.split('@')[0]}</span>`;
+                    }
+
+                    card.innerHTML = `
+                        <div class="card-title">${newTask.title}</div>
+                        <div class="card-footer">
+                            <span class="task-id">#${newTask.id}</span>
+                            ${assigneeSpan}
+                        </div>
+                    `;
+
+                    makeCardDraggable(card);
+
+                    const targetContainer = document.getElementById(`container-${newTask.status}`);
+                    targetContainer.appendChild(card);
+
+                    // Trigger broadcast of move task to sync status or let other clients know
+                    ws.send(JSON.stringify({
+                        'action': 'move_task',
+                        'task_id': newTask.id,
+                        'new_status': newTask.status
+                    }));
+
+                    titleInput.value = '';
+                    updateCounts();
+                } else {
+                    alert('Failed to create task via API.');
+                }
+            } catch (err) {
+                console.error(err);
+                alert('An error occurred while creating the task.');
+            }
+        });
+    </script>
+</body>
+
+</html>
